@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Entry point: render the front page with draw.py, then copy the PNG out.
+"""Entry point: copy the committed entry.png to the output directory.
 
-Reads MAKEFUN_OUTPUT_DIR (default /output), runs draw.py in this directory so
-entry.png is freshly rendered, checks the PNG magic bytes and the 1 MiB cap,
-and copies it to $MAKEFUN_OUTPUT_DIR/entry.png. Standard library only.
+Reads MAKEFUN_OUTPUT_DIR (default /output), validates the committed
+entry.png in this directory (PNG magic bytes, 1 MiB cap), and copies it to
+$MAKEFUN_OUTPUT_DIR/entry.png. Standard library only.
+
+Deliberately does NOT re-render anything at runtime: the scoring sandbox
+mounts the entry read-only, so rendering here would fail. The image
+is rendered at build time and committed to the repo; this script only
+copies it.
 """
+import hashlib
 import os
 import shutil
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -23,24 +28,25 @@ def fail(message):
 
 def main():
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    draw = os.path.join(HERE, "draw.py")
-    proc = subprocess.run([sys.executable, draw], cwd=HERE,
-                          capture_output=True, text=True)
-    if proc.returncode != 0:
-        fail("draw.py exited %d: %s" % (proc.returncode, proc.stderr.strip()))
     if not os.path.isfile(SRC):
-        fail("entry.png missing after draw.py ran")
+        fail("entry.png missing from entry directory")
     with open(SRC, "rb") as fh:
-        head = fh.read(len(MAGIC))
-    if head != MAGIC:
+        data = fh.read()
+    if data[:len(MAGIC)] != MAGIC:
         fail("entry.png is not a PNG (bad magic bytes)")
-    size = os.path.getsize(SRC)
+    size = len(data)
     if size > LIMIT:
         fail("entry.png is %d bytes, over the 1 MiB cap" % size)
     os.makedirs(out_dir, exist_ok=True)
     dest = os.path.join(out_dir, "entry.png")
     shutil.copyfile(SRC, dest)
-    print("main.py: wrote", dest, size, "bytes (limit 1048576)")
+    with open(dest, "rb") as fh:
+        copied = fh.read()
+    if copied != data:
+        fail("copied entry.png does not match the committed file")
+    digest = hashlib.sha256(data).hexdigest()
+    print("main.py: wrote", dest, size, "bytes (limit 1048576),",
+          "sha256", digest)
 
 
 if __name__ == "__main__":

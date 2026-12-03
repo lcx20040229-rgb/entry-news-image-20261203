@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Entry program for news-image-20261203.
 
-Copies the repository's entry.png to the output directory.
+v2 full-day edition: copies the repository's entry.png (45 stories,
+Thursday 3 December 2026, drawn by draw.py) to the output directory.
 Deterministic: the same bytes are written on every run.
 """
 import os
@@ -20,7 +21,10 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     dst = os.path.join(out_dir, "entry.png")
     shutil.copyfile(src, dst)
-    print("wrote", dst, os.path.getsize(dst), "bytes")
+    size = os.path.getsize(dst)
+    if size > 1048576:
+        raise SystemExit("entry.png exceeds the 1 MiB cap: %d bytes" % size)
+    print("wrote", dst, size, "bytes")
 
 
 if __name__ == "__main__":
